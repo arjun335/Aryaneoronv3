@@ -39,9 +39,20 @@ app.get('/api/ai/providers', (req, res) => {
   });
 });
 
-// AI Provider selection endpoint
+// AI Provider selection endpoint (Admin only)
 app.post('/api/ai/set-provider', (req, res) => {
   try {
+    // Security: Require admin authorization in production
+    if (process.env.REPLIT_DEPLOYMENT) {
+      const adminToken = req.headers['x-admin-token'] || req.headers['authorization'];
+      if (!adminToken || adminToken !== process.env.ADMIN_TOKEN) {
+        return res.status(403).json({ 
+          success: false, 
+          error: 'Admin authorization required' 
+        });
+      }
+    }
+    
     const { provider } = req.body;
     if (!provider) {
       return res.status(400).json({ error: 'Provider name is required' });
@@ -58,6 +69,26 @@ app.post('/api/ai/set-provider', (req, res) => {
       error: error.message
     });
   }
+});
+
+// AI Configuration info endpoint
+app.get('/api/ai/config', (req, res) => {
+  res.json({
+    success: true,
+    config: {
+      primaryProvider: process.env.AI_PRIMARY_PROVIDER || 'openai',
+      models: {
+        openai: process.env.OPENAI_MODEL || 'gpt-4o',
+        gemini: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+        ollama: process.env.OLLAMA_MODEL || 'llama3.2'
+      },
+      ollama: {
+        enabled: process.env.OLLAMA_ENABLED === 'true',
+        host: process.env.OLLAMA_HOST || 'http://localhost:11434'
+      }
+    },
+    providers: getAIProviderStatus()
+  });
 });
 
 // AI Assistant endpoint
