@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import OpenAI from 'openai';
 import path from 'path';
+import aiManager, { generateAIResponse, getAIProviderStatus, setAIProvider } from './lib/ai-providers.js';
 
 const app = express();
 // Use different port logic for development vs deployment
@@ -11,14 +12,8 @@ const port = process.env.REPLIT_DEPLOYMENT
   ? Number(process.env.PORT) || 5000
   : Number(process.env.BACKEND_PORT) || 3001;
 
-// Initialize OpenAI with API key from environment
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
-});
-
-// Use configurable OpenAI model with fallback to supported model
-// Note: gpt-5 may not be available in all OpenAI SDK versions
-const MODEL_GPT = process.env.OPENAI_MODEL || "gpt-4o"; // Fallback to supported model
+// AI Provider system initialized in ./lib/ai-providers.js
+// Supports OpenAI, Gemini, and Ollama with automatic fallback
 
 // Middleware
 app.use(cors({
@@ -29,7 +24,40 @@ app.use(express.json({ limit: '10mb' }));
 
 // Health check endpoint
 app.get('/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
+  res.json({ 
+    status: 'OK', 
+    timestamp: new Date().toISOString(),
+    aiProviders: getAIProviderStatus()
+  });
+});
+
+// AI Provider status endpoint
+app.get('/api/ai/providers', (req, res) => {
+  res.json({
+    success: true,
+    providers: getAIProviderStatus()
+  });
+});
+
+// AI Provider selection endpoint
+app.post('/api/ai/set-provider', (req, res) => {
+  try {
+    const { provider } = req.body;
+    if (!provider) {
+      return res.status(400).json({ error: 'Provider name is required' });
+    }
+    
+    setAIProvider(provider);
+    res.json({
+      success: true,
+      message: `Primary provider set to ${provider}`
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+  }
 });
 
 // AI Assistant endpoint
@@ -93,24 +121,16 @@ Respond with JSON:
 }
 `;
 
-    const response = await openai.chat.completions.create({
-      model: MODEL_GPT,
-      messages: [
-        {
-          role: "system",
-          content: "You are Amazon Q Developer in SageMaker Canvas - a conversational AI assistant for machine learning. Be helpful, intelligent, and guide users through ML model building step by step."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      response_format: { type: "json_object" },
+    const systemPrompt = "You are Amazon Q Developer in SageMaker Canvas - a conversational AI assistant for machine learning. Be helpful, intelligent, and guide users through ML model building step by step.";
+    
+    const response = await generateAIResponse(prompt, {
+      systemPrompt,
+      requireJSON: true,
       temperature: 0.7,
-      max_tokens: 2000
+      maxTokens: 2000
     });
 
-    const aiResponse = JSON.parse(response.choices[0].message.content || '{}');
+    const aiResponse = JSON.parse(response.content || '{}');
     
     res.json({
       success: true,
@@ -159,24 +179,16 @@ Classify the problem and respond with JSON:
 }
 `;
 
-    const response = await openai.chat.completions.create({
-      model: MODEL_GPT,
-      messages: [
-        {
-          role: "system",
-          content: "You are an expert ML problem classifier. Analyze problems and suggest appropriate approaches."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      response_format: { type: "json_object" },
+    const systemPrompt = "You are an expert ML problem classifier. Analyze problems and suggest appropriate approaches.";
+    
+    const response = await generateAIResponse(prompt, {
+      systemPrompt,
+      requireJSON: true,
       temperature: 0.3,
-      max_tokens: 1000
+      maxTokens: 1000
     });
 
-    const classification = JSON.parse(response.choices[0].message.content || '{}');
+    const classification = JSON.parse(response.content || '{}');
     
     res.json({
       success: true,
@@ -224,24 +236,16 @@ Provide analysis as JSON:
 }
 `;
 
-    const response = await openai.chat.completions.create({
-      model: MODEL_GPT,
-      messages: [
-        {
-          role: "system",
-          content: "You are a data quality expert. Analyze datasets and suggest preprocessing steps for machine learning."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      response_format: { type: "json_object" },
+    const systemPrompt = "You are a data quality expert. Analyze datasets and suggest preprocessing steps for machine learning.";
+    
+    const response = await generateAIResponse(prompt, {
+      systemPrompt,
+      requireJSON: true,
       temperature: 0.3,
-      max_tokens: 1500
+      maxTokens: 1500
     });
 
-    const analysis = JSON.parse(response.choices[0].message.content || '{}');
+    const analysis = JSON.parse(response.content || '{}');
     
     res.json({
       success: true,
@@ -281,24 +285,16 @@ Respond with JSON:
 }
 `;
 
-    const response = await openai.chat.completions.create({
-      model: MODEL_GPT,
-      messages: [
-        {
-          role: "system",
-          content: "You are an expert at identifying target variables for machine learning problems."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      response_format: { type: "json_object" },
+    const systemPrompt = "You are an expert at identifying target variables for machine learning problems.";
+    
+    const response = await generateAIResponse(prompt, {
+      systemPrompt,
+      requireJSON: true,
       temperature: 0.3,
-      max_tokens: 500
+      maxTokens: 500
     });
 
-    const suggestion = JSON.parse(response.choices[0].message.content || '{}');
+    const suggestion = JSON.parse(response.content || '{}');
     
     res.json({
       success: true,
@@ -377,24 +373,16 @@ Guidelines:
 - Position nodes in a logical flow from left to right
 `;
 
-    const response = await openai.chat.completions.create({
-      model: MODEL_GPT,
-      messages: [
-        {
-          role: "system",
-          content: "You are an expert neural network architect. Generate appropriate architectures for machine learning problems using React Flow node structure."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      response_format: { type: "json_object" },
+    const systemPrompt = "You are an expert neural network architect. Generate appropriate architectures for machine learning problems using React Flow node structure.";
+    
+    const response = await generateAIResponse(prompt, {
+      systemPrompt,
+      requireJSON: true,
       temperature: 0.3,
-      max_tokens: 2500
+      maxTokens: 2500
     });
 
-    const architecture = JSON.parse(response.choices[0].message.content || '{}');
+    const architecture = JSON.parse(response.content || '{}');
     
     res.json({
       success: true,
