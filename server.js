@@ -403,7 +403,7 @@ Guidelines:
 });
 
 // Start the server
-app.listen(port, '0.0.0.0', () => {
+app.listen(port, 'localhost', () => {
   console.log(`🚀 AI Assistant API server running on port ${port}`);
   console.log(`📊 Health check available at: http://localhost:${port}/health`);
 });
