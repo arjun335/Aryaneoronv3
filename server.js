@@ -1,16 +1,24 @@
 import express from 'express';
 import cors from 'cors';
 import OpenAI from 'openai';
+import path from 'path';
 
 const app = express();
-const port = process.env.PORT || 3001;
+// Use different port logic for development vs deployment
+// In development, use BACKEND_PORT to avoid conflicts with frontend
+// In deployment, use PORT to serve as single unified server
+const port = process.env.REPLIT_DEPLOYMENT 
+  ? Number(process.env.PORT) || 5000
+  : Number(process.env.BACKEND_PORT) || 3001;
 
 // Initialize OpenAI with API key from environment
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY
 });
 
-const MODEL_GPT5 = "gpt-5"; // Latest model as of August 2025
+// Use configurable OpenAI model with fallback to supported model
+// Note: gpt-5 may not be available in all OpenAI SDK versions
+const MODEL_GPT = process.env.OPENAI_MODEL || "gpt-4o"; // Fallback to supported model
 
 // Middleware
 app.use(cors({
@@ -86,7 +94,7 @@ Respond with JSON:
 `;
 
     const response = await openai.chat.completions.create({
-      model: MODEL_GPT5,
+      model: MODEL_GPT,
       messages: [
         {
           role: "system",
@@ -152,7 +160,7 @@ Classify the problem and respond with JSON:
 `;
 
     const response = await openai.chat.completions.create({
-      model: MODEL_GPT5,
+      model: MODEL_GPT,
       messages: [
         {
           role: "system",
@@ -217,7 +225,7 @@ Provide analysis as JSON:
 `;
 
     const response = await openai.chat.completions.create({
-      model: MODEL_GPT5,
+      model: MODEL_GPT,
       messages: [
         {
           role: "system",
@@ -274,7 +282,7 @@ Respond with JSON:
 `;
 
     const response = await openai.chat.completions.create({
-      model: MODEL_GPT5,
+      model: MODEL_GPT,
       messages: [
         {
           role: "system",
@@ -370,7 +378,7 @@ Guidelines:
 `;
 
     const response = await openai.chat.completions.create({
-      model: MODEL_GPT5,
+      model: MODEL_GPT,
       messages: [
         {
           role: "system",
@@ -402,10 +410,30 @@ Guidelines:
   }
 });
 
+// Serve static frontend files in production (when built)
+if (process.env.REPLIT_DEPLOYMENT) {
+  app.use(express.static('dist'));
+  
+  // SPA fallback - serve index.html for all non-API routes
+  app.get('*', (req, res) => {
+    if (!req.path.startsWith('/api')) {
+      res.sendFile(path.join(process.cwd(), 'dist', 'index.html'));
+    } else {
+      res.status(404).json({ error: 'API endpoint not found' });
+    }
+  });
+}
+
 // Start the server
-app.listen(port, 'localhost', () => {
+// Bind to 0.0.0.0 to allow external access (required for Replit)
+app.listen(port, '0.0.0.0', () => {
   console.log(`🚀 AI Assistant API server running on port ${port}`);
   console.log(`📊 Health check available at: http://localhost:${port}/health`);
+  if (process.env.REPLIT_DEPLOYMENT) {
+    console.log(`🌐 Production mode: serving frontend and API from same origin`);
+  } else {
+    console.log(`🔧 Development mode: backend only on port ${port}`);
+  }
 });
 
 export default app;
